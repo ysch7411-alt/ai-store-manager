@@ -1,0 +1,40 @@
+category: 酒店
+name: 房间预订
+description: 收集顾客预订酒店房间所需的信息
+steps:
+  - order: 1
+    field: check_in
+    prompt: 请问您计划哪天入住？
+    required: true
+    note: 格式：YYYY-MM-DD
+
+  - order: 2
+    field: check_out
+    prompt: 请问您计划哪天退房？
+    required: true
+    note: 格式：YYYY-MM-DD
+
+  - order: 3
+    field: room_type
+    prompt: 请问您需要什么房型？（大床房/双床房/套房）
+    required: true
+
+  - order: 4
+    field: guests
+    prompt: 请问一共几位客人入住？
+    required: true
+
+  - order: 5
+    field: name
+    prompt: 请问预订人的姓名？
+    required: true
+
+  - order: 6
+    field: phone
+    prompt: 请留下联系电话，方便我们与您确认。
+    required: true
+
+  - order: 7
+    field: special_requests
+    prompt: 请问是否有特殊需求（如无烟房、高楼层、加床等）？
+    required: false

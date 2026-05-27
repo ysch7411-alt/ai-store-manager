@@ -1,0 +1,2 @@
+from hermes_tools import write_file, terminal
+terminal(command='python -c "print(1)"')

@@ -1,0 +1,45 @@
+{
+  "category": "餐饮",
+  "name": "餐厅预订",
+  "description": "收集顾客预订餐厅所需的信息",
+  "steps": [
+    {
+      "order": 1,
+      "field": "date",
+      "prompt": "请问您想预订哪一天？",
+      "required": true,
+      "note": "格式：YYYY-MM-DD，如 2026-05-28"
+    },
+    {
+      "order": 2,
+      "field": "time",
+      "prompt": "请问您想预订什么时间？",
+      "required": true,
+      "note": "格式：HH:MM，如 18:30"
+    },
+    {
+      "order": 3,
+      "field": "party_size",
+      "prompt": "请问一共有几位用餐？",
+      "required": true
+    },
+    {
+      "order": 4,
+      "field": "name",
+      "prompt": "请问预订人的姓名？",
+      "required": true
+    },
+    {
+      "order": 5,
+      "field": "phone",
+      "prompt": "请留下联系电话，方便我们与您确认。",
+      "required": true
+    },
+    {
+      "order": 6,
+      "field": "special_requests",
+      "prompt": "请问是否有特殊需求（如包间、忌口、生日蛋糕等）？",
+      "required": false
+    }
+  ]
+}

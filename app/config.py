@@ -1,4 +1,7 @@
-"""Configuration module for SIP-to-AI bridge."""
+"""Configuration module for AI Store Manager (extended from sip-to-ai).
+
+All sensitive values read from environment variables.
+"""
 
 import os
 from dataclasses import dataclass
@@ -6,132 +9,98 @@ from typing import Literal
 
 from dotenv import load_dotenv
 
-
 load_dotenv()
 
 
 @dataclass(frozen=True)
 class AudioConfig:
-    """Audio processing configuration.
+    """Audio processing for telephony: G.711 μ-law 8kHz, 20ms frames."""
 
-    Note: Fixed audio parameters for telephony compatibility:
-    - Frame duration: 20ms (telephony standard)
-    - Sample rate: 8kHz (PJSUA2 and telephony standard)
-    - PJSUA2: PCM16 @ 8kHz (320 bytes/frame)
-    - AI clients: Handle conversion internally (PCM16 → their format)
-    """
-
-    # Fixed audio parameters (not configurable)
-    FRAME_MS: int = 20      # Fixed: 20ms telephony standard
-    SAMPLE_RATE: int = 8000 # Fixed: 8kHz telephony standard
-
-    # Buffer configuration (configurable)
+    FRAME_MS: int = 20
+    SAMPLE_RATE: int = 8000
     uplink_buf_frames: int = 100
     downlink_buf_frames: int = 200
 
     @property
     def frame_ms(self) -> int:
-        """Frame duration in milliseconds."""
         return self.FRAME_MS
 
     @property
     def sip_sr(self) -> int:
-        """SIP sample rate (compatibility alias)."""
         return self.SAMPLE_RATE
 
     @property
     def ai_sr(self) -> int:
-        """AI sample rate (compatibility alias)."""
         return self.SAMPLE_RATE
 
     @property
     def frame_size_sip(self) -> int:
-        """Samples per frame at SIP sample rate."""
         return (self.sip_sr * self.frame_ms) // 1000
 
     @property
     def frame_size_ai(self) -> int:
-        """Samples per frame at AI sample rate."""
         return (self.ai_sr * self.frame_ms) // 1000
 
     @property
     def bytes_per_frame_sip_pcm16(self) -> int:
-        """Bytes per frame for SIP in PCM16 format (PJSUA2 interface).
-        
-        Returns:
-            320 bytes for 20ms @ 8kHz PCM16
-        """
         return self.frame_size_sip * 2
-    
+
     @property
     def bytes_per_frame_sip(self) -> int:
-        """Bytes per frame for SIP (PCM16). Alias for bytes_per_frame_sip_pcm16."""
         return self.bytes_per_frame_sip_pcm16
 
     @property
     def bytes_per_frame_ai_g711(self) -> int:
-        """Bytes per frame for AI in G.711 format (OpenAI Realtime).
-        
-        Returns:
-            160 bytes for 20ms @ 8kHz G.711
-        """
         return self.frame_size_ai
-    
+
     @property
     def bytes_per_frame_ai(self) -> int:
-        """Bytes per frame for AI (G.711). Alias for bytes_per_frame_ai_g711."""
         return self.bytes_per_frame_ai_g711
 
 
 @dataclass(frozen=True)
 class AIConfig:
-    """AI service configuration.
+    """AI service configuration — supports stepfun + legacy vendors."""
 
-    Note: VAD, barge-in, and turn-taking are handled by AI services (OpenAI/Deepgram/Gemini).
-    No client-side configuration needed.
-    """
+    vendor: Literal["openai", "deepgram", "gemini", "grok", "stepfun"] = "stepfun"
+    agent_prompt_file: str = ""
 
-    vendor: Literal["openai", "deepgram", "gemini", "grok"] = "openai"
-
-    # Agent Prompt Configuration (shared across vendors)
-    # NOTE: Path can be relative (resolved from project root) or absolute
-    agent_prompt_file: str = ""  # REQUIRED: Path to YAML file with agent prompts (greeting + instructions)
-
-    # OpenAI Configuration
+    # OpenAI
     openai_api_key: str = ""
     openai_project: str = ""
     openai_organization: str = ""
     openai_ws_endpoint: str = "wss://api.openai.com/v1/realtime"
     openai_model: str = "gpt-realtime"
 
-    # Deepgram Configuration
+    # Deepgram
     deepgram_api_key: str = ""
-    deepgram_listen_model: str = "nova-2"  # STT model (nova-2, nova-3)
-    deepgram_speak_model: str = "aura-asteria-en"  # TTS voice
-    deepgram_llm_model: str = "gpt-4o-mini"  # LLM model for agent
+    deepgram_listen_model: str = "nova-2"
+    deepgram_speak_model: str = "aura-asteria-en"
+    deepgram_llm_model: str = "gpt-4o-mini"
 
-    # Gemini Live Configuration
+    # Gemini
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"  # Model with Live API support
-    gemini_voice: str = "Puck"  # Voice: Puck, Charon, Kore, Fenrir, Aoede
+    gemini_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"
+    gemini_voice: str = "Puck"
 
-    # xAI Grok Voice Configuration
+    # Grok
     grok_api_key: str = ""
     grok_ws_endpoint: str = "wss://api.x.ai/v1/realtime"
     grok_model: str = "grok-voice-think-fast-1.0"
-    grok_voice: str = "eve"  # Built-in voices: eve (default), ara, leo, rex, sal
+    grok_voice: str = "eve"
+
+    # StepFun (阶跃星辰)
+    stepfun_api_key: str = ""
+    stepfun_ws_endpoint: str = "wss://api.stepfun.com/v1/realtime/audio"
+    stepfun_model: str = "step-audio-2.5-realtime"
+    stepfun_voice: str = "zh-CN-XiaoxiaoNeural"
 
 
 @dataclass(frozen=True)
 class SIPConfig:
-    """SIP/PJSUA2 configuration for userless account (receive-only mode).
+    """SIP configuration for incoming call handling."""
 
-    Note: This configuration is for receiving incoming SIP INVITE requests only.
-    No registration to SIP server required.
-    Typically used in internal network, TLS not required.
-    """
-
-    domain: str = "localhost"  # SIP domain/IP for URI (useful for multi-IP servers)
+    domain: str = "localhost"
     transport_type: Literal["udp", "tcp"] = "udp"
     port: int = 5060
 
@@ -145,22 +114,42 @@ class SystemConfig:
     health_check_interval_sec: int = 30
     reconnect_delay_sec: int = 5
     max_reconnect_attempts: int = 3
-    ai_connection_timeout_sec: int = 10  # Timeout for AI WebSocket connection
+    ai_connection_timeout_sec: int = 10
+
+
+@dataclass(frozen=True)
+class DatabaseConfig:
+    """PostgreSQL database configuration."""
+
+    url: str = ""
+    pool_min: int = 2
+    pool_max: int = 10
+
+
+@dataclass(frozen=True)
+class NotificationConfig:
+    """Notification channels configuration."""
+
+    wecom_webhook_url: str = ""
+    aliyun_sms_access_key: str = ""
+    aliyun_sms_secret: str = ""
+    aliyun_sms_sign_name: str = ""
+    aliyun_sms_template_code: str = ""
 
 
 class Config:
-    """Main configuration class."""
+    """Main configuration — all values from environment variables."""
 
     def __init__(self) -> None:
-        """Initialize configuration from environment variables."""
         self.audio = AudioConfig(
             uplink_buf_frames=int(os.getenv("UPLINK_BUF_FRAMES", "100")),
             downlink_buf_frames=int(os.getenv("DOWNLINK_BUF_FRAMES", "200")),
         )
 
-        ai_vendor = os.getenv("AI_VENDOR", "mock").lower()
-        if ai_vendor not in ["mock", "openai", "deepgram", "gemini", "grok"]:
-            ai_vendor = "mock"
+        ai_vendor = os.getenv("AI_VENDOR", "stepfun").lower()
+        valid = {"mock", "openai", "deepgram", "gemini", "grok", "stepfun"}
+        if ai_vendor not in valid:
+            ai_vendor = "stepfun"
 
         self.ai = AIConfig(
             vendor=ai_vendor,  # type: ignore
@@ -181,6 +170,10 @@ class Config:
             grok_ws_endpoint=os.getenv("GROK_WS_ENDPOINT", "wss://api.x.ai/v1/realtime"),
             grok_model=os.getenv("GROK_MODEL", "grok-voice-think-fast-1.0"),
             grok_voice=os.getenv("GROK_VOICE", "eve"),
+            stepfun_api_key=os.getenv("STEPFUN_API_KEY", ""),
+            stepfun_ws_endpoint=os.getenv("STEPFUN_WS_ENDPOINT", "wss://api.stepfun.com/v1/realtime/audio"),
+            stepfun_model=os.getenv("STEPFUN_MODEL", "step-audio-2.5-realtime"),
+            stepfun_voice=os.getenv("STEPFUN_VOICE", "zh-CN-XiaoxiaoNeural"),
         )
 
         self.sip = SIPConfig(
@@ -196,6 +189,20 @@ class Config:
             reconnect_delay_sec=int(os.getenv("RECONNECT_DELAY_SEC", "5")),
             max_reconnect_attempts=int(os.getenv("MAX_RECONNECT_ATTEMPTS", "3")),
             ai_connection_timeout_sec=int(os.getenv("AI_CONNECTION_TIMEOUT_SEC", "10")),
+        )
+
+        self.database = DatabaseConfig(
+            url=os.getenv("DATABASE_URL", ""),
+            pool_min=int(os.getenv("DB_POOL_MIN", "2")),
+            pool_max=int(os.getenv("DB_POOL_MAX", "10")),
+        )
+
+        self.notification = NotificationConfig(
+            wecom_webhook_url=os.getenv("WECOM_WEBHOOK_URL", ""),
+            aliyun_sms_access_key=os.getenv("ALIYUN_SMS_ACCESS_KEY", ""),
+            aliyun_sms_secret=os.getenv("ALIYUN_SMS_SECRET", ""),
+            aliyun_sms_sign_name=os.getenv("ALIYUN_SMS_SIGN_NAME", ""),
+            aliyun_sms_template_code=os.getenv("ALIYUN_SMS_TEMPLATE_CODE", ""),
         )
 
     @classmethod

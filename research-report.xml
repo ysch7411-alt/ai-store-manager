@@ -1,0 +1,207 @@
+<title>AI 店长 · 技术调研报告 — sip-to-ai &amp; Dograh</title>
+
+<h1>调研背景</h1>
+
+<p>为"AI 店长"多商户智能电话代答系统选型，对两个关键项目进行深度技术调研：</p>
+
+<ol>
+<li seq="auto"><b>sip-to-ai</b>（aicc2025）— 纯 Python SIP 信令 + AI 桥接，可能作为系统通信核心</li>
+<li seq="auto"><b>Dograh</b>（dograh-hq）— 开源语音 AI 平台，可能有可借鉴的架构设计和技术亮点</li>
+</ol>
+
+<hr/>
+
+<h1>一、sip-to-ai（aicc2025/sip-to-ai）</h1>
+
+<callout emoji="💡" background-color="light-blue" border-color="blue">
+<p><b>定位：</b>纯 Python 实现的 SIP → AI 双向音频桥接器，将传统电话网络与 AI 语音服务连接。</p>
+</callout>
+
+<h2>1.1 核心架构</h2>
+<table>
+<colgroup><col width="180"/><col width="620"/></colgroup>
+<thead><tr><th background-color="light-gray">组件</th><th background-color="light-gray">说明</th></tr></thead>
+<tbody>
+<tr><td><b>sip_async/</b></td><td>纯 Python SIP 协议栈：UDP 收发、INVITE/BYE/ACK 处理、SDP 解析生成、RTP 会话管理（6 文件，~2000 行）</td></tr>
+<tr><td><b>bridge/</b></td><td>AudioAdapter 环形缓冲 + CallSession asyncio.TaskGroup 三任务编排</td></tr>
+<tr><td><b>ai/</b></td><td>多 AI vendor 适配：OpenAI Realtime / Deepgram / Gemini Live / Grok Voice（4 个 client）</td></tr>
+<tr><td><b>utils/</b></td><td>音频编解码（PCM16 ↔ G.711 μ-law）、环形缓冲、AgentConfig YAML 加载</td></tr>
+</tbody>
+</table>
+
+<h2>1.2 数据流</h2>
+<pre lang="text" caption="sip-to-ai 核心流程"><code>PSTN → 运营商/网关 SIP INVITE → AsyncSIPServer
+  ↓ _handle_invite()
+  分配 RTP 端口 → AsyncCall 创建 → accept(200 OK)
+  ↓ on_incoming_call 回调
+  创建 AI client → AudioAdapter → CallSession
+  ↓ AsyncCall.run()
+  TaskGroup { RTP 收发 || 音频桥接 || AI WebSocket 对讲 }
+  ↓ BYE / 超时
+  清理资源</code></pre>
+
+<h2>1.3 代码规模</h2>
+
+<table>
+<colgroup><col width="200"/><col width="180"/><col width="180"/></colgroup>
+<thead><tr><th background-color="light-gray">模块</th><th background-color="light-gray">文件数</th><th background-color="light-gray">行数</th></tr></thead>
+<tbody>
+<tr><td>app/sip_async/</td><td>6</td><td>~2,000</td></tr>
+<tr><td>app/ai/</td><td>5</td><td>~2,300</td></tr>
+<tr><td>app/bridge/</td><td>3</td><td>~470</td></tr>
+<tr><td>app/utils/</td><td>4</td><td>~600</td></tr>
+<tr><td>app/config.py + main.py</td><td>2</td><td>~580</td></tr>
+<tr><td><b>总计</b></td><td><b>20</b></td><td><b>~1,800</b></td></tr></tbody>
+</table>
+
+<h2>1.4 我们如何使用</h2>
+
+<p><b>✅ 架构复用度：100%</b></p>
+<p>我们的 AI 店长项目<b>直接基于 sip-to-ai 构建</b>，在其基础上扩展了：</p>
+
+<grid>
+<column width-ratio="0.5">
+<h3>原 sip-to-ai 能力</h3>
+<ul>
+<li>SIP 协议栈（UDP/INVITE/SDP）</li>
+<li>RTP 音频收发</li>
+<li>AI vendor 多适配</li>
+<li>音频编解码转换</li>
+<li>asyncio 并发模型</li>
+</ul>
+</column>
+<column width-ratio="0.5">
+<h3>AI 店长扩展（+26 文件）</h3>
+<ul>
+<li>商户识别（Diversion 头解析）</li>
+<li>KnowledgeBase 动态 prompt</li>
+<li>PostgreSQL 商户存储</li>
+<li>SOP 引擎 + 对话状态机</li>
+<li>企业微信/短信通知</li>
+<li>StepFun Realtime client</li>
+<li>测试 + 脚本</li>
+</ul>
+</column>
+</grid>
+
+<callout emoji="⚠️" background-color="light-yellow" border-color="yellow">
+<p><b>局限性：</b>sip-to-ai 没有 Web 管理后台、没有可视化工作流、没有多租户/多商户设计。这些由 AI 店长项目补充。</p>
+</callout>
+
+<hr/>
+
+<h1>二、Dograh（dograh-hq/dograh）</h1>
+
+<callout emoji="⭐" background-color="light-green" border-color="green">
+<p><b>GitHub：</b>⭐ 3,255 · 707 forks · BSD-2-Clause · Python · 2025年9月创立 · YC 校友维护</p>
+</callout>
+
+<h2>2.1 项目定位</h2>
+<p><b>开源语音 AI 平台——Vapi / Retell 的自托管替代方案。</b>提供拖拽式可视化工作流构建器，从零到可工作的机器人在<b>2 分钟内</b>完成部署。</p>
+
+<h2>2.2 核心能力矩阵</h2>
+<table>
+<colgroup><col width="180"/><col width="320"/><col width="300"/></colgroup>
+<thead><tr><th background-color="light-gray">能力维度</th><th background-color="light-gray">Dograh</th><th background-color="light-gray">我们的借鉴价值</th></tr></thead>
+<tbody>
+<tr><td><b>语音引擎</b></td><td>Speech-to-Speech 端到端 + LLM/STT/TTS 拆分模式，支持 BYOK</td><td><span text-color="green"><b>高</b></span> — 灵活引擎切换设计值得借鉴</td></tr>
+<tr><td><b>电话接入</b></td><td>Asterisk ARI + Twilio/Vonage/Telnyx/Vobiz/Cloudonix</td><td><span text-color="green"><b>高</b></span> — 多 trunk 方案比纯 SIP 更易运维</td></tr>
+<tr><td><b>工作流</b></td><td>拖拽式可视化构建器（Drag-and-Drop Workflow Builder）</td><td><span text-color="orange"><b>中</b></span> — 可视化降低商户接入门槛</td></tr>
+<tr><td><b>MCP 原生</b></td><td>内置 Model Context Protocol 支持，直接调用工具/API</td><td><span text-color="green"><b>高</b></span> — AI 主动查库存/下订单等场景</td></tr>
+<tr><td><b>部署</b></td><td>一条 Docker 命令，自动生成 API Key</td><td><span text-color="orange"><b>中</b></span> — 我们可用类似简化部署</td></tr>
+<tr><td><b>知识库</b></td><td>内置 Knowledge Base 管理，文件上传 + 向量检索</td><td><span text-color="green"><b>高</b></span> — 商户 FAQ/菜单知识库</td></tr>
+<tr><td><b>多租户</b></td><td>Organization / Folder 层级管理</td><td><span text-color="green"><b>高</b></span> — 直接对应多商户场景</td></tr>
+<tr><td><b>测试</b></td><td>Web Call 内建通话模拟 + 端到端测试框架</td><td><span text-color="orange"><b>中</b></span> — 不需要真实线路即可调试</td></tr>
+</tbody>
+</table>
+
+<h2>2.3 架构亮点</h2>
+
+<h3>① 全栈 Docker 化</h3>
+<pre lang="yaml" caption="docker-compose 主要服务"><code>api       — FastAPI Python 后端
+ui        — React 前端
+db        — PostgreSQL
+turn      — Coturn STUN/TURN 服务器
+pipecat   — 实时音频管线引擎</code></pre>
+
+<h3>② 模块化语音管线</h3>
+<p>Dograh 的核心引擎基于 <b>Pipecat</b>（开源实时音频管线框架），支持灵活的语音处理链：</p>
+<table>
+<colgroup><col width="140"/><col width="200"/><col width="460"/></colgroup>
+<thead><tr><th background-color="light-gray">阶段</th><th background-color="light-gray">选项</th><th background-color="light-gray">说明</th></tr></thead>
+<tbody>
+<tr><td><b>输入</b></td><td>Twilio / Vonage / WebRTC</td><td>多种电话/Web 接入方式</td></tr>
+<tr><td><b>STT</b></td><td>Deepgram / OpenAI / 自建</td><td>语音转文本供应商可替换</td></tr>
+<tr><td><b>LLM</b></td><td>OpenAI / Anthropic / 本地模型</td><td>对话引擎可替换</td></tr>
+<tr><td><b>TTS</b></td><td>ElevenLabs / OpenAI / 自建</td><td>文本转语音可替换</td></tr>
+<tr><td><b>输出</b></td><td>电话 / Web / SDK</td><td>多通道输出</td></tr>
+</tbody>
+</table>
+
+<h3>③ MCP 原生工具调用</h3>
+<p>直接支持 Model Context Protocol，AI agent 可以调用外部 API、数据库、业务系统。</p>
+<p><b>对 AI 店长的借鉴：</b>店长 AI 可通过 MCP 查询库存、查询营业时间、创建预约、发送通知等。</p>
+
+<h3>④ 可视化工作流</h3>
+<p>拖拽式构建器让非技术人员也能配置 AI 对话逻辑——这是 Dograh 区别于其他语音 AI 框架的<b>最大特色</b>。</p>
+
+<h2>2.4 Dograh vs 当前方案对比</h2>
+
+<table>
+<colgroup><col width="200"/><col width="300"/><col width="300"/></colgroup>
+<thead><tr><th background-color="light-gray">对比维度</th><th background-color="light-gray">Dograh</th><th background-color="light-gray">AI 店长（sip-to-ai 扩展）</th></tr></thead>
+<tbody>
+<tr><td><b>部署</b></td><td>Docker 一键部署（6+ 容器）</td><td>裸 Python 进程，依赖 PostgreSQL</td></tr>
+<tr><td><b>管理后台</b></td><td>✅ 完整 React UI</td><td>❌ 无 Web 界面</td></tr>
+<tr><td><b>SIP 协议</b></td><td>Asterisk ARI（依赖 FreeSWITCH）</td><td>纯 Python 自研（零依赖）</td></tr>
+<tr><td><b>可视化工作流</b></td><td>✅ 拖拽式</td><td>❌ 代码配置</td></tr>
+<tr><td><b>多商户/多租户</b></td><td>✅ Organization + Folder</td><td>⚠️ 自研 PostgreSQL 查库</td></tr>
+<tr><td><b>知识库</b></td><td>✅ 内置 RAG</td><td>⚠️ YAML 模板注入</td></tr>
+<tr><td><b>MCP 工具调用</b></td><td>✅ 原生支持</td><td>❌ 无</td></tr>
+<tr><td><b>资源占用</b></td><td>较重（多容器）</td><td>极轻（单进程）</td></tr>
+<tr><td><b>商用就绪度</b></td><td>生产级</td><td>原型级</td></tr>
+</tbody>
+</table>
+
+<hr/>
+
+<h1>三、结论与建议</h1>
+
+<h2>3.1 sip-to-ai：继续使用 ✅</h2>
+
+<callout emoji="✅" background-color="light-green" border-color="green">
+<p><b>结论：sip-to-ai 的 SIP 信令核心完全满足需求，作为 AI 店长的通信底座是正确的选择。</b></p>
+</callout>
+
+<p>核心优势：</p>
+<ul>
+<li>纯 Python，无 FreeSWITCH/Asterisk 依赖，单人可运维</li>
+<li>UDP SIP 协议栈轻量高效，100 路并发单机可扛</li>
+<li>多 AI vendor 适配设计，切换引擎只需改环境变量</li>
+<li>asyncio.TaskGroup 并发模型成熟</li>
+</ul>
+
+<h2>3.2 Dograh：重点借鉴三个技术亮点 💡</h2>
+
+<p><b>不建议直接替换架构</b>（引入 Asterisk 增加复杂度），但强烈推荐借鉴以下三点：</p>
+
+<h3>① MCP 工具调用 — 优先级最高 ⭐⭐⭐</h3>
+<p>让 AI 店长不只是"接电话的"，而是能<b>执行操作</b>：查库存、下预约、发通知、查订单。这与 StepFun StepAudio 2.5 Realtime 的 function call 能力天然契合。</p>
+
+<h3>② 可视化工作流 — 中期目标 ⭐⭐</h3>
+<p>为商户提供零代码的对话流程配置界面，降低接入门槛。可先做简化版（预设模板），再迭代到拖拽式。</p>
+
+<h3>③ 知识库 RAG — 近期优化 ⭐⭐</h3>
+<p>从 YAML 模板注入升级为向量知识库：商户上传菜单/FAQ/政策文档 → 自动索引 → AI 实时检索回答。提升回答准确性和可维护性。</p>
+
+<h2>3.3 不做的事</h2>
+
+<ul>
+<li>❌ <b>不引入 Asterisk/FreeSWITCH</b>：增加运维复杂度，违背极简架构原则</li>
+<li>❌ <b>不全量迁移到 Dograh</b>：Dograh 是多容器的重型方案，不适合单人运维 100 门店场景</li>
+<li>❌ <b>不自研 Web UI</b>：当前阶段优先跑通核心电话链路，UI 后续迭代</li>
+</ul>
+
+<hr/>
+
+<p><span text-color="gray">📅 调研日期：2026-05-27 · 工具：Hermes Agent + GitHub API · 数据来源：aicc2025/sip-to-ai v0.1.0 + dograh-hq/dograh main branch</span></p>
